@@ -1,0 +1,177 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Paratika integration — one Lambda per Paratika API action.
+
+Parameters:
+  MockMode:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+  ParatikaBaseUrl:
+    Type: String
+    Default: "https://test.paratika.com.tr/paratika/api/v2"
+  ParatikaMerchant:
+    Type: String
+    Default: "TEST_MERCHANT"
+  ParatikaMerchantUser:
+    Type: String
+    Default: "TEST_USER"
+  ParatikaMerchantPassword:
+    Type: String
+    Default: "TEST_PASSWORD"
+    NoEcho: true
+  CorsAllowOrigin:
+    Type: String
+    Default: "*"
+
+Globals:
+  Function:
+    Runtime: python3.11
+    Timeout: 30
+    MemorySize: 256
+    Layers:
+      - !Ref SharedLayer
+    Environment:
+      Variables:
+        MOCK_MODE: !Ref MockMode
+        PARATIKA_BASE_URL: !Ref ParatikaBaseUrl
+        PARATIKA_MERCHANT: !Ref ParatikaMerchant
+        PARATIKA_MERCHANT_USER: !Ref ParatikaMerchantUser
+        PARATIKA_MERCHANT_PASSWORD: !Ref ParatikaMerchantPassword
+        CORS_ALLOW_ORIGIN: !Ref CorsAllowOrigin
+
+Resources:
+  SharedLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: paratika-shared
+      ContentUri: layer/
+      CompatibleRuntimes:
+        - python3.11
+    Metadata:
+      BuildMethod: python3.11
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowHeaders: ["*"]
+        AllowMethods: [GET, POST, DELETE, OPTIONS]
+
+  SessionTokenFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/session_token/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /session, Method: POST } }
+
+  AddCardFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/add_card/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /cards, Method: POST } }
+
+  DeleteCardFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/delete_card/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /cards/{cardToken}, Method: DELETE } }
+
+  QueryCustomerFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/query_customer/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /cards, Method: GET } }
+
+  QueryCardFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/query_card/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /cards/{cardToken}, Method: GET } }
+
+  Auth3dFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/auth_3d/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /payments/auth3d, Method: POST } }
+
+  SaleFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/sale/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /payments/sale, Method: POST } }
+
+  Sale3dCallbackFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/sale_3d_callback/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /payments/3dcallback, Method: POST } }
+
+  QueryInstallmentFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/query_installment/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /installments, Method: POST } }
+
+  QueryBinFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/query_bin/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /bin/{bin}, Method: GET } }
+
+  QueryTransactionFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/query_transaction/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /transactions/{pgTranId}, Method: GET } }
+
+  RefundFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/refund/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /transactions/refund, Method: POST } }
+
+  VoidFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/void/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /transactions/void, Method: POST } }
+
+  QueryPaymentSystemsFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/query_payment_systems/
+      Handler: handler.lambda_handler
+      Events:
+        Api: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /payment-systems, Method: GET } }
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API endpoint base URL
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
